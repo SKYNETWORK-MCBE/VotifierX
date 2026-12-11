@@ -42,14 +42,24 @@ export class VotifierServer extends EventEmitter {
     const greeting = `VOTIFIER ${this.protocolVersion} ${challenge}\n`;
     socket.write(greeting);
 
+    let closed = false;
+    const finish = (response: VotifierResponse) => {
+      closed = true;
+      socket.removeAllListeners('data');
+      socket.removeAllListeners('error');
+      socket.on('error', () => {}); // discard late ECONNRESET etc.
+      socket.end(JSON.stringify(response) + '\r\n');
+      setTimeout(() => socket.destroy(), 5000).unref();
+    }
+
     const handleError = (error: Error) => {
+      if (closed) return;
       const errorResponse: VotifierResponse = {
         status: 'error',
         error: error.message,
         cause: error.name,
       }
-      socket.end(JSON.stringify(errorResponse) + '\r\n');
-      socket.removeAllListeners();
+      finish(errorResponse);
       this.emit('error', error);
     }
 
@@ -65,14 +75,18 @@ export class VotifierServer extends EventEmitter {
       }
 
       const response: VotifierResponse = { status: 'ok' };
-      socket.end(JSON.stringify(response) + '\r\n');
+      finish(response);
 
       this.emit('vote', payload);
     }
     
+    socket.setTimeout(5000, () => socket.destroy());
     let buffer = Buffer.alloc(0);
     socket.on('data', (chunk: Buffer) => {
       buffer = Buffer.concat([buffer, chunk]);
+      if (buffer.length >= 2 && buffer.readUInt16BE(0) !== magicV2) {
+        return handleError(new ProtocolError('This server only accepts well-formed Votifier v2 packets.'));
+      }
       if (buffer.length < 4) return;
       const messageLength = buffer.readUInt16BE(2);
       if (buffer.length < 4 + messageLength) return;

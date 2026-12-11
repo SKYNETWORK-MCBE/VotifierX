@@ -86,6 +86,9 @@ export class VotifierClient {
         const serializedMessage = JSON.stringify(message);
 
         const messageByteLength = Buffer.byteLength(serializedMessage);
+        if (messageByteLength > 0xffff) {
+          return handleError(new Error('Message too large'));
+        }
         const buffer = Buffer.alloc(4 + messageByteLength);
         buffer.writeUInt16BE(magicV2, 0);
         buffer.writeUInt16BE(messageByteLength, 2);
@@ -105,8 +108,9 @@ export class VotifierClient {
 
         if (this.debug) console.log('[S->C] Response:', response);
 
+        socket.removeAllListeners('data');
+        socket.removeAllListeners('close');
         socket.end();
-        socket.removeAllListeners();
 
         if (response.status === 'ok') {
           resolve();
@@ -121,7 +125,14 @@ export class VotifierClient {
         }
       }
 
-      socket.once('data', handleGreeting);
+      let greetingBuffer = Buffer.alloc(0);
+      const onGreetingData = (chunk: Buffer) => {
+        greetingBuffer = Buffer.concat([greetingBuffer, chunk]);
+        if (!greetingBuffer.includes(0x0a)) return;
+        socket.removeListener('data', onGreetingData);
+        handleGreeting(greetingBuffer);
+      };
+      socket.on('data', onGreetingData);
       socket.once('error', handleError);
       socket.once('close', () => {
         handleError(new Error('Connection closed before response'));
