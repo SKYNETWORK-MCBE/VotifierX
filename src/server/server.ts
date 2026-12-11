@@ -48,8 +48,7 @@ export class VotifierServer extends EventEmitter {
         error: error.message,
         cause: error.name,
       }
-      socket.write(JSON.stringify(errorResponse));
-      socket.destroy();
+      socket.end(JSON.stringify(errorResponse) + '\r\n');
       socket.removeAllListeners();
       this.emit('error', error);
     }
@@ -66,14 +65,20 @@ export class VotifierServer extends EventEmitter {
       }
 
       const response: VotifierResponse = { status: 'ok' };
-      socket.write(JSON.stringify(response));
-      socket.end();
-      socket.destroy();
+      socket.end(JSON.stringify(response) + '\r\n');
 
       this.emit('vote', payload);
     }
     
-    socket.once('data', handleData);
+    let buffer = Buffer.alloc(0);
+    socket.on('data', (chunk: Buffer) => {
+      buffer = Buffer.concat([buffer, chunk]);
+      if (buffer.length < 4) return;
+      const messageLength = buffer.readUInt16BE(2);
+      if (buffer.length < 4 + messageLength) return;
+      socket.removeAllListeners('data');
+      handleData(buffer.subarray(0, 4 + messageLength));
+    });
     socket.on('error', handleError);
   }
 
@@ -83,7 +88,7 @@ export class VotifierServer extends EventEmitter {
       throw new ProtocolError('This server only accepts well-formed Votifier v2 packets.');
     }
 
-    const messageLength = data.readUInt32BE(2);
+    const messageLength = data.readUInt16BE(2);
     const serializedMessage = data.subarray(4, 4 + messageLength).toString();
     
     const message: VotifierMessage = JSON.parse(serializedMessage);

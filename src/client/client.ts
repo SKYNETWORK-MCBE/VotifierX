@@ -85,9 +85,10 @@ export class VotifierClient {
         };
         const serializedMessage = JSON.stringify(message);
 
-        const buffer = Buffer.alloc(4 + serializedMessage.length);
+        const messageByteLength = Buffer.byteLength(serializedMessage);
+        const buffer = Buffer.alloc(4 + messageByteLength);
         buffer.writeUInt16BE(magicV2, 0);
-        buffer.writeUInt16BE(serializedMessage.length, 2);
+        buffer.writeUInt16BE(messageByteLength, 2);
         buffer.write(serializedMessage, 4);
 
         socket.write(new Uint8Array(buffer));
@@ -99,7 +100,7 @@ export class VotifierClient {
         try {
           response = JSON.parse(data.toString());
         } catch (error) {
-          throw new Error('Failed to parse response');
+          return handleError(new Error('Failed to parse response'));
         }
 
         if (this.debug) console.log('[S->C] Response:', response);
@@ -122,6 +123,9 @@ export class VotifierClient {
 
       socket.once('data', handleGreeting);
       socket.once('error', handleError);
+      socket.once('close', () => {
+        handleError(new Error('Connection closed before response'));
+      });
     });
   }
 }
