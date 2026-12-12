@@ -85,7 +85,9 @@ export class VotifierServer extends EventEmitter {
     socket.on('data', (chunk: Buffer) => {
       buffer = Buffer.concat([buffer, chunk]);
       if (buffer.length >= 2 && buffer.readUInt16BE(0) !== magicV2) {
-        return handleError(new ProtocolError('This server only accepts well-formed Votifier v2 packets.'));
+        const error = new ProtocolError('This server only accepts well-formed Votifier v2 packets.');
+        error.remoteAddress = socket.remoteAddress;
+        return handleError(error);
       }
       if (buffer.length < 4) return;
       const messageLength = buffer.readUInt16BE(2);
