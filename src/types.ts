@@ -20,10 +20,12 @@ export interface VotifierMessage {
   signature: string;
 }
 
-export type VotifierResponse = {
-  status: 'error';
-  cause: string;
-  error: string;
-} | {
-  status: 'ok';
-}
+export type VotifierResponse =
+  | {
+      status: 'error';
+      cause: string;
+      error: string;
+    }
+  | {
+      status: 'ok';
+    };

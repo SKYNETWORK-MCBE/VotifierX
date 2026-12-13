@@ -2,7 +2,13 @@ import { EventEmitter } from 'events';
 import { createServer, Server, Socket } from 'net';
 import { TokenManager } from './tokens';
 import { magicV2 } from '../constants';
-import { InvalidChallengeError, InvalidSignatureError, ProtocolError, UnknownServiceError, VotifierError } from './error';
+import {
+  InvalidChallengeError,
+  InvalidSignatureError,
+  ProtocolError,
+  UnknownServiceError,
+  VotifierError,
+} from './error';
 import type { VotifierMessage, VotifierPayload, VotifierResponse } from '../types';
 import { createHmac } from 'crypto';
 
@@ -17,7 +23,7 @@ export interface VotifierServerOptions {
 const defaultOptions: VotifierServerOptions = {
   tokenPath: 'tokens.json',
   port: 8192,
-}
+};
 
 export class VotifierServer extends EventEmitter {
   public readonly server: Server = createServer();
@@ -27,7 +33,7 @@ export class VotifierServer extends EventEmitter {
   public readonly protocolVersion: number = 2;
 
   public readonly tokenManager: TokenManager;
-  
+
   constructor(options?: VotifierServerOptions) {
     super();
     this.options = { ...defaultOptions, ...options };
@@ -50,7 +56,7 @@ export class VotifierServer extends EventEmitter {
       socket.on('error', () => {}); // discard late ECONNRESET etc.
       socket.end(JSON.stringify(response) + '\r\n');
       setTimeout(() => socket.destroy(), 5000).unref();
-    }
+    };
 
     const handleError = (error: Error) => {
       if (closed) return;
@@ -58,10 +64,10 @@ export class VotifierServer extends EventEmitter {
         status: 'error',
         error: error.message,
         cause: error.name,
-      }
+      };
       finish(errorResponse);
       this.emit('error', error);
-    }
+    };
 
     const handleData = (data: Buffer) => {
       let payload: VotifierPayload;
@@ -78,14 +84,16 @@ export class VotifierServer extends EventEmitter {
       finish(response);
 
       this.emit('vote', payload);
-    }
-    
+    };
+
     socket.setTimeout(5000, () => socket.destroy());
     let buffer = Buffer.alloc(0);
     socket.on('data', (chunk: Buffer) => {
       buffer = Buffer.concat([buffer, chunk]);
       if (buffer.length >= 2 && buffer.readUInt16BE(0) !== magicV2) {
-        const error = new ProtocolError('This server only accepts well-formed Votifier v2 packets.');
+        const error = new ProtocolError(
+          'This server only accepts well-formed Votifier v2 packets.',
+        );
         error.remoteAddress = socket.remoteAddress;
         return handleError(error);
       }
@@ -106,7 +114,7 @@ export class VotifierServer extends EventEmitter {
 
     const messageLength = data.readUInt16BE(2);
     const serializedMessage = data.subarray(4, 4 + messageLength).toString();
-    
+
     const message: VotifierMessage = JSON.parse(serializedMessage);
     const payload: VotifierPayload = JSON.parse(message.payload);
 
@@ -124,9 +132,7 @@ export class VotifierServer extends EventEmitter {
     }
 
     // verify signature, decode
-    const serverSignature = createHmac('sha256', token)
-      .update(message.payload)
-      .digest('base64');
+    const serverSignature = createHmac('sha256', token).update(message.payload).digest('base64');
 
     if (message.signature !== serverSignature) {
       throw new InvalidSignatureError();
