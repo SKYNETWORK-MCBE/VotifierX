@@ -43,6 +43,13 @@
     "typescript": "^7.0.2",
     "vite-plus": "catalog:"
   },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^24.0.0",
+      "onFail": "download"
+    }
+  },
   "engines": {
     "node": ">=22"
   },
