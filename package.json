@@ -2,46 +2,49 @@
   "name": "votifier-x",
   "version": "0.2.1",
   "description": "Votifier implementation in TypeScript. Including standalone server and client.",
+  "keywords": [
+    "minecraft",
+    "votifier"
+  ],
+  "bugs": {
+    "url": "https://github.com/SKYNETWORK-MCBE/VotifierX/issues"
+  },
+  "license": "MIT",
+  "author": "tutinoko2048",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SKYNETWORK-MCBE/VotifierX.git"
+  },
+  "files": [
+    "dist"
+  ],
+  "main": "dist/index.js",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
   "exports": {
     "types": "./dist/index.d.ts",
     "require": "./dist/index.js",
     "import": "./dist/index.mjs"
   },
-  "main": "dist/index.js",
-  "module": "dist/index.mjs",
-  "types": "dist/index.d.ts",
-  "devDependencies": {
-    "@types/node": "^22.10.6",
-    "tsup": "^8.3.5",
-    "typescript": "^5.7.2"
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "dev-server": "bun test/server.mjs",
     "dev-client": "bun test/client.mjs",
-    "build": "tsup",
-    "lint": "tsc --noEmit"
+    "build": "vp pack",
+    "lint": "vp lint",
+    "check": "vp check",
+    "fmt": "vp fmt"
   },
-  "keywords": [
-    "minecraft",
-    "votifier"
-  ],
-  "author": "tutinoko2048",
-  "license": "MIT",
-  "files": [
-    "dist"
-  ],
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/SKYNETWORK-MCBE/VotifierX.git"
-  },
-  "bugs": {
-    "url": "https://github.com/SKYNETWORK-MCBE/VotifierX/issues"
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vite-plus": "catalog:"
   },
   "engines": {
-    "node": ">=16.0.0"
+    "node": ">=22"
   },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
-  }
+  "packageManager": "pnpm@12.29.0"
 }

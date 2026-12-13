@@ -20,9 +20,9 @@ export class VotifierClient {
   public readonly port: number = 8192;
 
   public readonly token: string;
-  
+
   public readonly protocolVersion: number = 2;
-  
+
   public serviceName: string;
 
   public readonly debug: boolean = false;
@@ -39,8 +39,8 @@ export class VotifierClient {
   private getToken(path?: string): string {
     if (!path) throw new Error('Token or token path is required');
     return readFileSync(path, 'utf-8');
-  } 
-  
+  }
+
   public sendVote(vote: VoteOptions) {
     return new Promise<void>((resolve, reject) => {
       const socket = createConnection(this.port, this.host);
@@ -53,7 +53,7 @@ export class VotifierClient {
         socket.destroy();
         socket.removeAllListeners();
         reject(error);
-      }
+      };
 
       const handleGreeting = (data: Buffer) => {
         const greeting = data.toString();
@@ -70,7 +70,10 @@ export class VotifierClient {
           timestamp: vote.timestamp ?? Date.now(),
           serviceName: vote.serviceName ?? this.serviceName,
           challenge: headers[2]!.trim(),
-          additionalData: (typeof vote.additionalData === 'string' ? Buffer.from(vote.additionalData) : vote.additionalData)?.toString('base64'),
+          additionalData: (typeof vote.additionalData === 'string'
+            ? Buffer.from(vote.additionalData)
+            : vote.additionalData
+          )?.toString('base64'),
         };
         if (this.debug) console.log('[C->S] Payload:', payload, payload.challenge.length);
         const serializedPayload = JSON.stringify(payload);
@@ -81,7 +84,7 @@ export class VotifierClient {
 
         const message: VotifierMessage = {
           payload: serializedPayload,
-          signature
+          signature,
         };
         const serializedMessage = JSON.stringify(message);
 
@@ -96,13 +99,13 @@ export class VotifierClient {
 
         socket.write(new Uint8Array(buffer));
         socket.once('data', handleResponse);
-      }
+      };
 
       const handleResponse = (data: Buffer) => {
         let response: VotifierResponse;
         try {
           response = JSON.parse(data.toString());
-        } catch (error) {
+        } catch {
           return handleError(new Error('Failed to parse response'));
         }
 
@@ -114,16 +117,14 @@ export class VotifierClient {
 
         if (response.status === 'ok') {
           resolve();
-
         } else if (response.status === 'error') {
           const err = new Error(response.error);
           err.name = response.cause;
           handleError(err);
-
         } else {
           handleError(new Error('Unknown response'));
         }
-      }
+      };
 
       let greetingBuffer = Buffer.alloc(0);
       const onGreetingData = (chunk: Buffer) => {

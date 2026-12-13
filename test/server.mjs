@@ -7,6 +7,6 @@ server.on('vote', (vote) => {
   console.log(vote);
 });
 
-server.on('error', err => {
+server.on('error', (err) => {
   console.error(err);
 });

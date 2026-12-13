@@ -13,4 +13,4 @@ await client.sendVote({
   address: '',
 });
 
-console.log('success')
+console.log('success');
