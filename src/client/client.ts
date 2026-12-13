@@ -105,7 +105,7 @@ export class VotifierClient {
         let response: VotifierResponse;
         try {
           response = JSON.parse(data.toString());
-        } catch (error) {
+        } catch {
           return handleError(new Error('Failed to parse response'));
         }
 

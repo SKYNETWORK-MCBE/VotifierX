@@ -1,6 +1,5 @@
 import * as crypto from 'crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 export class TokenManager {
   private readonly tokenPath: string;

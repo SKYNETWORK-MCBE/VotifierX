@@ -25,7 +25,13 @@ const defaultOptions: VotifierServerOptions = {
   port: 8192,
 };
 
-export class VotifierServer extends EventEmitter {
+export interface VotifierServerEvents {
+  listen: [];
+  vote: [vote: VotifierPayload];
+  error: [error: any];
+}
+
+export class VotifierServer extends EventEmitter<VotifierServerEvents> {
   public readonly server: Server = createServer();
 
   public readonly options: VotifierServerOptions;
@@ -150,10 +156,4 @@ export class VotifierServer extends EventEmitter {
   public stop(): void {
     this.server.close();
   }
-}
-
-export interface VotifierServer {
-  on(event: 'listen', listener: () => void): this;
-  on(event: 'vote', listener: (vote: VotifierPayload) => void): this;
-  on(event: 'error', listener: (error: any) => void): this;
 }
