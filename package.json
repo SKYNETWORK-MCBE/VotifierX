@@ -1,6 +1,6 @@
 {
   "name": "votifier-x",
-  "version": "0.2.1",
+  "version": "1.0.0-beta.1",
   "description": "Votifier implementation in TypeScript. Including standalone server and client.",
   "keywords": [
     "minecraft",
