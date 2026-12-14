@@ -23,11 +23,17 @@ const server = new VotifierServer({
   port: 8192, // オプション、デフォルトは 8192
   tokenPath: 'path/to/tokens.json', // オプション、デフォルトは 'tokens.json'
 });
-server.start();
 
 server.on('vote', (vote) => {
   console.log(`${vote.username} が ${vote.address} から投票しました！`);
 });
+
+// 初回起動時に `default` トークンが生成されると発行されます
+server.on('tokenGenerated', ({ serviceName, token }) => {
+  console.log(`${serviceName} トークンを生成しました: ${token}`);
+});
+
+await server.start();
 ```
 
 ### クライアント
@@ -59,7 +65,39 @@ await client.sendVote({
 }
 ```
 
-サーバーの起動時に指定された `tokenPath` のファイルが存在しない場合、サーバーは自動的に新しい設定ファイルを生成し、`default` トークンを1つ発行します。このトークンは、投票サイトにサーバーを登録する際に必要になります。
+サーバーの起動時に指定された `tokenPath` のファイルが存在しない場合、サーバーは自動的に新しい設定ファイルを生成し、`default` トークンを1つ発行して `tokenGenerated` イベントを発行します。このトークンは、投票サイトにサーバーを登録する際に必要になります。
+
+`serviceName` に対応するトークンがない投票は、`default` トークンで検証されます。`default` トークンが生成されるのは初回起動時だけです。削除した場合、再び生成されることはありません。
+
+## トークンの保存先を変更する
+
+`tokens` を渡すと、JSONファイル以外にトークンを保存できます。オブジェクトを渡した場合はメモリ上で保持します。
+
+```typescript
+const server = new VotifierServer({
+  tokens: { 'your-service-name': 'your-token' },
+});
+```
+
+`TokenStore` を実装すれば、データベースや Redis、Workers KV などからトークンを読み込めます。必須なのは `get` だけです。`get` は `null` を返してもよいので、Workers KV はそのまま組み込めます。
+
+```typescript
+import { generateToken, type TokenStore } from 'votifier-x';
+
+const kvStore = (kv: KVNamespace, prefix = 'votifier:'): TokenStore => ({
+  get: (serviceName) => kv.get(prefix + serviceName),
+  set: (serviceName, token) => kv.put(prefix + serviceName, token),
+});
+
+// 新しい投票サイト用のトークンを発行する
+await kvStore(env.TOKENS).set('your-service-name', generateToken());
+```
+
+| メソッド                  | 必須   | 説明                                                                                                                                                      |
+| ------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get(serviceName)`        | はい   | トークンを返します。なければ `undefined` か `null` を返します。                                                                                           |
+| `set(serviceName, token)` | いいえ | トークンを保存します。読み取り専用の保存先では省略できます。                                                                                              |
+| `init()`                  | いいえ | `start()` から一度だけ呼ばれます。保存先を新しく作成したときに `{ created: true }` を返すと、サーバーが `default` トークンを生成して `set` で保存します。 |
 
 ## 謝辞
 

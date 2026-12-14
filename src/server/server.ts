@@ -1,6 +1,7 @@
 import { EventEmitter } from 'events';
 import { createServer, Server, Socket } from 'net';
-import { TokenManager } from './tokens';
+import { FileTokenStore, generateToken, MemoryTokenStore, type TokenStore } from './tokens';
+import { randomBase32 } from './random';
 import { magicV2 } from '../constants';
 import {
   InvalidChallengeError,
@@ -13,7 +14,13 @@ import type { VotifierMessage, VotifierPayload, VotifierResponse } from '../type
 import { createHmac } from 'crypto';
 
 export interface VotifierServerOptions {
-  /** Path of the token file. Defaults to 'tokens.json' */
+  /**
+   * Where tokens are looked up: a `TokenStore`, or a plain `{ [serviceName]: token }` object
+   * kept in memory. When omitted, tokens are kept in the JSON file at `tokenPath`.
+   */
+  tokens?: TokenStore | Record<string, string>;
+
+  /** Path of the token file, used when `tokens` is omitted. Defaults to 'tokens.json' */
   tokenPath?: string;
 
   /** Port to listen vote requests. Defaults to 8192 */
@@ -25,10 +32,21 @@ const defaultOptions: VotifierServerOptions = {
   port: 8192,
 };
 
+export interface TokenGeneratedEvent {
+  serviceName: string;
+  token: string;
+}
+
 export interface VotifierServerEvents {
   listen: [];
   vote: [vote: VotifierPayload];
+  /** A token was generated and saved, e.g. the `default` token on the first start. */
+  tokenGenerated: [event: TokenGeneratedEvent];
   error: [error: any];
+}
+
+function isTokenStore(tokens: TokenStore | Record<string, string>): tokens is TokenStore {
+  return typeof tokens.get === 'function';
 }
 
 export class VotifierServer extends EventEmitter<VotifierServerEvents> {
@@ -38,19 +56,26 @@ export class VotifierServer extends EventEmitter<VotifierServerEvents> {
 
   public readonly protocolVersion: number = 2;
 
-  public readonly tokenManager: TokenManager;
+  public readonly tokenStore: TokenStore;
 
   constructor(options?: VotifierServerOptions) {
     super();
     this.options = { ...defaultOptions, ...options };
-    this.tokenManager = new TokenManager(this.options.tokenPath!);
+    const { tokens } = this.options;
+    if (tokens === undefined) {
+      this.tokenStore = new FileTokenStore(this.options.tokenPath);
+    } else if (isTokenStore(tokens)) {
+      this.tokenStore = tokens;
+    } else {
+      this.tokenStore = new MemoryTokenStore(tokens);
+    }
 
     this.server.on('connection', this.handleConnection.bind(this));
     this.server.on('error', this.emit.bind(this, 'error'));
   }
 
   private handleConnection(socket: Socket): void {
-    const challenge = this.tokenManager.generateToken();
+    const challenge = randomBase32();
     const greeting = `VOTIFIER ${this.protocolVersion} ${challenge}\n`;
     socket.write(greeting);
 
@@ -75,16 +100,20 @@ export class VotifierServer extends EventEmitter<VotifierServerEvents> {
       this.emit('error', error);
     };
 
-    const handleData = (data: Buffer) => {
+    const handleData = async (data: Buffer) => {
       let payload: VotifierPayload;
       try {
-        payload = this.decode(data, challenge);
+        payload = await this.decode(data, challenge);
       } catch (error: any) {
         if (error instanceof VotifierError) {
           error.remoteAddress = socket.remoteAddress;
         }
         return handleError(error);
       }
+
+      // The connection timed out or was closed while looking up the token: the sender never
+      // gets the 'ok' response and may retry, so do not report the vote.
+      if (closed || socket.destroyed) return;
 
       const response: VotifierResponse = { status: 'ok' };
       finish(response);
@@ -107,12 +136,12 @@ export class VotifierServer extends EventEmitter<VotifierServerEvents> {
       const messageLength = buffer.readUInt16BE(2);
       if (buffer.length < 4 + messageLength) return;
       socket.removeAllListeners('data');
-      handleData(buffer.subarray(0, 4 + messageLength));
+      void handleData(buffer.subarray(0, 4 + messageLength));
     });
     socket.on('error', handleError);
   }
 
-  private decode(data: Buffer, challenge: string): VotifierPayload {
+  private async decode(data: Buffer, challenge: string): Promise<VotifierPayload> {
     const magic = data.readUInt16BE(0);
     if (magic !== magicV2) {
       throw new ProtocolError('This server only accepts well-formed Votifier v2 packets.');
@@ -129,12 +158,10 @@ export class VotifierServer extends EventEmitter<VotifierServerEvents> {
       throw new InvalidChallengeError();
     }
 
-    let token = this.tokenManager.getToken(payload.serviceName);
+    const token =
+      (await this.tokenStore.get(payload.serviceName)) || (await this.tokenStore.get('default'));
     if (!token) {
-      token = this.tokenManager.getToken('default');
-      if (!token) {
-        throw new UnknownServiceError(payload.serviceName);
-      }
+      throw new UnknownServiceError(payload.serviceName);
     }
 
     // verify signature, decode
@@ -147,9 +174,26 @@ export class VotifierServer extends EventEmitter<VotifierServerEvents> {
     return payload;
   }
 
-  public start(): void {
-    this.server.listen(this.options.port, () => {
-      this.emit('listen');
+  /**
+   * Initializes the token store and starts listening.
+   * On the first start (the store reports `created`), a `default` token is generated, saved
+   * and reported with the `tokenGenerated` event.
+   */
+  public async start(): Promise<void> {
+    const result = await this.tokenStore.init?.();
+    if (result?.created && this.tokenStore.set) {
+      const token = generateToken();
+      await this.tokenStore.set('default', token);
+      this.emit('tokenGenerated', { serviceName: 'default', token });
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      this.server.once('error', reject);
+      this.server.listen(this.options.port, () => {
+        this.server.off('error', reject);
+        this.emit('listen');
+        resolve();
+      });
     });
   }
 
