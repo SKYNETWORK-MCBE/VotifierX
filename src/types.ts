@@ -17,27 +17,3 @@ export interface Vote {
   /** Extra data sent with the vote, if any. */
   additionalData?: Buffer;
 }
-
-export interface VotifierPayload {
-  serviceName: string;
-  username: string;
-  address: string;
-  timestamp: number;
-  challenge: string;
-  additionalData?: string;
-}
-
-export interface VotifierMessage {
-  payload: string;
-  signature: string;
-}
-
-export type VotifierResponse =
-  | {
-      status: 'error';
-      cause: string;
-      error: string;
-    }
-  | {
-      status: 'ok';
-    };

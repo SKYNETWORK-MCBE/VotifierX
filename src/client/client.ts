@@ -1,7 +1,7 @@
 import { createConnection } from 'node:net';
 import { createHmac } from 'node:crypto';
-import type { VoteOptions, VotifierMessage, VotifierPayload, VotifierResponse } from '../types';
-import { magicV2 } from '../constants';
+import type { VoteOptions } from '../types';
+import { magicV2, type VotifierMessage, type VotifierPayload, type VotifierResponse } from '../protocol';
 
 export interface VotifierClientOptions {
   token: string;
@@ -9,7 +9,6 @@ export interface VotifierClientOptions {
   host: string;
   /** Defaults to 8192 */
   port?: number;
-  protocol?: 2;
   debug?: boolean;
 }
 
@@ -18,20 +17,17 @@ export class VotifierClient {
 
   public readonly port: number = 8192;
 
-  public readonly token: string;
+  private readonly token: string;
 
-  public readonly protocolVersion: number = 2;
+  public readonly serviceName: string;
 
-  public serviceName: string;
-
-  public readonly debug: boolean = false;
+  private readonly debug: boolean = false;
 
   constructor(options: VotifierClientOptions) {
     this.token = options.token;
     this.serviceName = options.serviceName;
     this.host = options.host;
     if (options.port) this.port = options.port;
-    if (options.protocol) this.protocolVersion = options.protocol;
     if (options.debug) this.debug = options.debug;
   }
 

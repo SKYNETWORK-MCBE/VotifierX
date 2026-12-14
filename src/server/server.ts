@@ -2,7 +2,6 @@ import { EventEmitter } from 'events';
 import { createServer, Server, Socket } from 'net';
 import { FileTokenStore, generateToken, MemoryTokenStore, type TokenStore } from './tokens';
 import { randomBase32 } from './random';
-import { magicV2 } from '../constants';
 import {
   InvalidChallengeError,
   InvalidSignatureError,
@@ -10,7 +9,14 @@ import {
   UnknownServiceError,
   VotifierError,
 } from './error';
-import type { Vote, VotifierMessage, VotifierPayload, VotifierResponse } from '../types';
+import type { Vote } from '../types';
+import {
+  magicV2,
+  protocolVersion,
+  type VotifierMessage,
+  type VotifierPayload,
+  type VotifierResponse,
+} from '../protocol';
 import { createHmac } from 'crypto';
 
 export interface VotifierServerOptions {
@@ -70,11 +76,9 @@ function isTokenStore(tokens: TokenStore | Record<string, string>): tokens is To
 }
 
 export class VotifierServer extends EventEmitter<VotifierServerEvents> {
-  public readonly server: Server = createServer();
+  private readonly server: Server = createServer();
 
-  public readonly options: VotifierServerOptions;
-
-  public readonly protocolVersion: number = 2;
+  private readonly options: VotifierServerOptions;
 
   public readonly tokenStore: TokenStore;
 
@@ -95,7 +99,7 @@ export class VotifierServer extends EventEmitter<VotifierServerEvents> {
 
   private handleConnection(socket: Socket): void {
     const challenge = randomBase32();
-    const greeting = `VOTIFIER ${this.protocolVersion} ${challenge}\n`;
+    const greeting = `VOTIFIER ${protocolVersion} ${challenge}\n`;
     socket.write(greeting);
 
     let closed = false;
