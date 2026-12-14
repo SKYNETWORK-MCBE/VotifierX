@@ -10,7 +10,7 @@ import {
   UnknownServiceError,
   VotifierError,
 } from './error';
-import type { VotifierMessage, VotifierPayload, VotifierResponse } from '../types';
+import type { Vote, VotifierMessage, VotifierPayload, VotifierResponse } from '../types';
 import { createHmac } from 'crypto';
 
 export interface VotifierServerOptions {
@@ -39,7 +39,7 @@ export interface TokenGeneratedEvent {
 
 export interface VotifierServerEvents {
   listen: [];
-  vote: [vote: VotifierPayload];
+  vote: [vote: Vote];
   /**
    * A connection was rejected or failed while receiving a vote: a malformed packet, an
    * invalid signature, an unknown service, a token store failure, a socket error, etc.
@@ -50,6 +50,19 @@ export interface VotifierServerEvents {
   tokenGenerated: [event: TokenGeneratedEvent];
   /** The server itself failed after it started listening. */
   error: [error: Error];
+}
+
+function toVote(payload: VotifierPayload): Vote {
+  const vote: Vote = {
+    serviceName: String(payload.serviceName ?? ''),
+    username: String(payload.username ?? ''),
+    address: String(payload.address ?? ''),
+    timestamp: Number(payload.timestamp),
+  };
+  if (typeof payload.additionalData === 'string') {
+    vote.additionalData = Buffer.from(payload.additionalData, 'base64');
+  }
+  return vote;
 }
 
 function isTokenStore(tokens: TokenStore | Record<string, string>): tokens is TokenStore {
@@ -125,7 +138,7 @@ export class VotifierServer extends EventEmitter<VotifierServerEvents> {
       const response: VotifierResponse = { status: 'ok' };
       finish(response);
 
-      this.emit('vote', payload);
+      this.emit('vote', toVote(payload));
     };
 
     socket.setTimeout(5000, () => socket.destroy());
@@ -161,6 +174,9 @@ export class VotifierServer extends EventEmitter<VotifierServerEvents> {
       message = JSON.parse(serializedMessage);
       payload = JSON.parse(message.payload);
     } catch {
+      throw new ProtocolError('Malformed vote message.');
+    }
+    if (typeof payload !== 'object' || payload === null) {
       throw new ProtocolError('Malformed vote message.');
     }
 
