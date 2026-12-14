@@ -1,7 +1,13 @@
 import { createConnection } from 'node:net';
 import { createHmac } from 'node:crypto';
 import type { VoteOptions } from '../types';
-import { magicV2, type VotifierMessage, type VotifierPayload, type VotifierResponse } from '../protocol';
+import { ConnectionError, ProtocolError, TimeoutError, VoteRejectedError } from '../error';
+import {
+  magicV2,
+  type VotifierMessage,
+  type VotifierPayload,
+  type VotifierResponse,
+} from '../protocol';
 
 export interface VotifierClientOptions {
   token: string;
@@ -31,12 +37,15 @@ export class VotifierClient {
     if (options.debug) this.debug = options.debug;
   }
 
-  public sendVote(vote: VoteOptions) {
+  /**
+   * Sends a vote and resolves once the server accepts it.
+   * Rejects with `ConnectionError` (or `TimeoutError`), `ProtocolError` or `VoteRejectedError`.
+   */
+  public sendVote(vote: VoteOptions): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       const socket = createConnection(this.port, this.host);
       socket.setTimeout(5000, () => {
-        socket.destroy();
-        handleError(new Error('Connection timeout'));
+        handleError(new TimeoutError());
       });
 
       const handleError = (error: Error) => {
@@ -51,7 +60,7 @@ export class VotifierClient {
 
         const headers = greeting.split(' ');
         if (headers.length !== 3) {
-          return handleError(new Error('Not a v2 protocol server'));
+          return handleError(new ProtocolError('Not a v2 protocol server'));
         }
 
         const payload: VotifierPayload = {
@@ -80,7 +89,7 @@ export class VotifierClient {
 
         const messageByteLength = Buffer.byteLength(serializedMessage);
         if (messageByteLength > 0xffff) {
-          return handleError(new Error('Message too large'));
+          return handleError(new ProtocolError('Message too large'));
         }
         const buffer = Buffer.alloc(4 + messageByteLength);
         buffer.writeUInt16BE(magicV2, 0);
@@ -96,7 +105,7 @@ export class VotifierClient {
         try {
           response = JSON.parse(data.toString());
         } catch {
-          return handleError(new Error('Failed to parse response'));
+          return handleError(new ProtocolError('Failed to parse response'));
         }
 
         if (this.debug) console.log('[S->C] Response:', response);
@@ -108,11 +117,9 @@ export class VotifierClient {
         if (response.status === 'ok') {
           resolve();
         } else if (response.status === 'error') {
-          const err = new Error(response.error);
-          err.name = response.cause;
-          handleError(err);
+          handleError(new VoteRejectedError(String(response.cause), String(response.error)));
         } else {
-          handleError(new Error('Unknown response'));
+          handleError(new ProtocolError('Unknown response'));
         }
       };
 
@@ -124,9 +131,11 @@ export class VotifierClient {
         handleGreeting(greetingBuffer);
       };
       socket.on('data', onGreetingData);
-      socket.once('error', handleError);
+      socket.once('error', (error) => {
+        handleError(new ConnectionError(error.message, { cause: error }));
+      });
       socket.once('close', () => {
-        handleError(new Error('Connection closed before response'));
+        handleError(new ConnectionError('Connection closed before response'));
       });
     });
   }

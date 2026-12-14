@@ -8,7 +8,7 @@ import {
   ProtocolError,
   UnknownServiceError,
   VotifierError,
-} from './error';
+} from '../error';
 import type { Vote } from '../types';
 import {
   magicV2,

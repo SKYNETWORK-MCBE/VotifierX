@@ -59,6 +59,15 @@ await client.sendVote({
 });
 ```
 
+`sendVote` rejects with one of these errors, all subclasses of `VotifierError`:
+
+| Error               | When                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------- |
+| `VoteRejectedError` | The server refused the vote. `reason` is the error name it sent, e.g. `InvalidSignatureError`.    |
+| `ConnectionError`   | The server could not be reached or closed the connection. `cause` holds the socket error, if any. |
+| `TimeoutError`      | The server did not answer in time. A subclass of `ConnectionError`.                               |
+| `ProtocolError`     | The server does not speak Votifier v2.                                                            |
+
 ## Tokens Configuration (`tokens.json`)
 
 The server uses a `tokens.json` file to authenticate incoming votes from different voting lists. It is a simple key-value JSON object where keys are the `serviceName` and values are the corresponding token strings.
