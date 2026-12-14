@@ -40,9 +40,16 @@ export interface TokenGeneratedEvent {
 export interface VotifierServerEvents {
   listen: [];
   vote: [vote: VotifierPayload];
+  /**
+   * A connection was rejected or failed while receiving a vote: a malformed packet, an
+   * invalid signature, an unknown service, a token store failure, a socket error, etc.
+   * Unlike `error`, nothing happens when no listener is attached.
+   */
+  voteError: [error: Error];
   /** A token was generated and saved, e.g. the `default` token on the first start. */
   tokenGenerated: [event: TokenGeneratedEvent];
-  error: [error: any];
+  /** The server itself failed after it started listening. */
+  error: [error: Error];
 }
 
 function isTokenStore(tokens: TokenStore | Record<string, string>): tokens is TokenStore {
@@ -71,7 +78,6 @@ export class VotifierServer extends EventEmitter<VotifierServerEvents> {
     }
 
     this.server.on('connection', this.handleConnection.bind(this));
-    this.server.on('error', this.emit.bind(this, 'error'));
   }
 
   private handleConnection(socket: Socket): void {
@@ -91,13 +97,17 @@ export class VotifierServer extends EventEmitter<VotifierServerEvents> {
 
     const handleError = (error: Error) => {
       if (closed) return;
-      const errorResponse: VotifierResponse = {
-        status: 'error',
-        error: error.message,
-        cause: error.name,
-      };
+      if (error instanceof VotifierError) {
+        error.remoteAddress ??= socket.remoteAddress;
+      }
+      // Only Votifier errors are described to the sender; others (e.g. from a token store)
+      // may carry internal details.
+      const errorResponse: VotifierResponse =
+        error instanceof VotifierError
+          ? { status: 'error', error: error.message, cause: error.name }
+          : { status: 'error', error: 'Internal server error', cause: 'InternalError' };
       finish(errorResponse);
-      this.emit('error', error);
+      this.emit('voteError', error);
     };
 
     const handleData = async (data: Buffer) => {
@@ -105,10 +115,7 @@ export class VotifierServer extends EventEmitter<VotifierServerEvents> {
       try {
         payload = await this.decode(data, challenge);
       } catch (error: any) {
-        if (error instanceof VotifierError) {
-          error.remoteAddress = socket.remoteAddress;
-        }
-        return handleError(error);
+        return handleError(error instanceof Error ? error : new Error(String(error)));
       }
 
       // The connection timed out or was closed while looking up the token: the sender never
@@ -126,11 +133,9 @@ export class VotifierServer extends EventEmitter<VotifierServerEvents> {
     socket.on('data', (chunk: Buffer) => {
       buffer = Buffer.concat([buffer, chunk]);
       if (buffer.length >= 2 && buffer.readUInt16BE(0) !== magicV2) {
-        const error = new ProtocolError(
-          'This server only accepts well-formed Votifier v2 packets.',
+        return handleError(
+          new ProtocolError('This server only accepts well-formed Votifier v2 packets.'),
         );
-        error.remoteAddress = socket.remoteAddress;
-        return handleError(error);
       }
       if (buffer.length < 4) return;
       const messageLength = buffer.readUInt16BE(2);
@@ -150,8 +155,14 @@ export class VotifierServer extends EventEmitter<VotifierServerEvents> {
     const messageLength = data.readUInt16BE(2);
     const serializedMessage = data.subarray(4, 4 + messageLength).toString();
 
-    const message: VotifierMessage = JSON.parse(serializedMessage);
-    const payload: VotifierPayload = JSON.parse(message.payload);
+    let message: VotifierMessage;
+    let payload: VotifierPayload;
+    try {
+      message = JSON.parse(serializedMessage);
+      payload = JSON.parse(message.payload);
+    } catch {
+      throw new ProtocolError('Malformed vote message.');
+    }
 
     // verify challenge
     if (payload.challenge !== challenge) {
@@ -187,10 +198,12 @@ export class VotifierServer extends EventEmitter<VotifierServerEvents> {
       this.emit('tokenGenerated', { serviceName: 'default', token });
     }
 
+    // Errors before listening reject this promise; later ones are emitted as `error`.
     await new Promise<void>((resolve, reject) => {
       this.server.once('error', reject);
       this.server.listen(this.options.port, () => {
         this.server.off('error', reject);
+        this.server.on('error', (error) => this.emit('error', error));
         this.emit('listen');
         resolve();
       });

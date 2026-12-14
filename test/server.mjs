@@ -10,6 +10,10 @@ server.on('tokenGenerated', ({ serviceName, token }) => {
   console.log(`Generated the ${serviceName} token: ${token}`);
 });
 
+server.on('voteError', (err) => {
+  console.warn(err);
+});
+
 server.on('error', (err) => {
   console.error(err);
 });

@@ -28,6 +28,11 @@ server.on('vote', (vote) => {
   console.log(`Received vote from ${vote.username} at ${vote.address}`);
 });
 
+// A vote was rejected: malformed packet, invalid signature, unknown service, etc.
+server.on('voteError', (error) => {
+  console.warn('Rejected a vote:', error.message);
+});
+
 // Emitted when the `default` token is generated on the first start.
 server.on('tokenGenerated', ({ serviceName, token }) => {
   console.log(`Generated the ${serviceName} token: ${token}`);
@@ -68,6 +73,8 @@ The server uses a `tokens.json` file to authenticate incoming votes from differe
 If the specified `tokenPath` file does not exist when the server starts, the server will automatically generate a new configuration file containing a single `default` token and emit the `tokenGenerated` event. You will need to provide this token when you register your server on a voting list.
 
 A vote whose `serviceName` has no token of its own is checked against the `default` token. The `default` token is only generated on the first start: if you remove it, it is not generated again.
+
+`await server.start()` rejects if the server cannot listen (e.g. the port is in use). Errors after that are emitted as `error`.
 
 ## Custom Token Storage
 

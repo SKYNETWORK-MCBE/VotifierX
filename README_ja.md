@@ -28,6 +28,11 @@ server.on('vote', (vote) => {
   console.log(`${vote.username} が ${vote.address} から投票しました！`);
 });
 
+// 投票を拒否したときに発行されます（不正なパケット、署名の不一致、不明なサービスなど）
+server.on('voteError', (error) => {
+  console.warn('投票を拒否しました:', error.message);
+});
+
 // 初回起動時に `default` トークンが生成されると発行されます
 server.on('tokenGenerated', ({ serviceName, token }) => {
   console.log(`${serviceName} トークンを生成しました: ${token}`);
@@ -68,6 +73,8 @@ await client.sendVote({
 サーバーの起動時に指定された `tokenPath` のファイルが存在しない場合、サーバーは自動的に新しい設定ファイルを生成し、`default` トークンを1つ発行して `tokenGenerated` イベントを発行します。このトークンは、投票サイトにサーバーを登録する際に必要になります。
 
 `serviceName` に対応するトークンがない投票は、`default` トークンで検証されます。`default` トークンが生成されるのは初回起動時だけです。削除した場合、再び生成されることはありません。
+
+`await server.start()` は、待ち受けを開始できなかった場合（ポートが使用中など）に失敗します。それ以降に起きたエラーは `error` イベントとして発行されます。
 
 ## トークンの保存先を変更する
 
